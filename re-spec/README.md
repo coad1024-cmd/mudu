@@ -1,0 +1,14 @@
+# Mudu — Phase 1 Reverse-Engineering & Architecture Specification
+
+This directory contains the clean-room reverse-engineering evidence ledger, recovered contracts, architecture specification, controlled black-box experiment protocol, and Phase 2–7 backlog for **Mudu**, strictly separated from production application code.
+
+> **Directory Boundary**: `.gitignore` excludes [`re-spec/sources/`](sources/) (raw Vite SPA mirror and upstream PHP SDK repository) and [`re-spec/evidence/`](evidence/) (including `re-spec/evidence/raw/` captures, copied specs/pages, and full AST dumps) from version control. Never import third-party proprietary CSS, icons, assets, or client-embedded configuration/tokens into Mudu production directories (`apps/`, `packages/`).
+
+## Phase 1 Deliverables
+
+1. [`EVIDENCE_LEDGER.md`](./EVIDENCE_LEDGER.md) — Passive REA Evidence IDs, cryptographic hashes, capture/screening limitations, and architectural findings classified strictly as `[Observed]`, `[Documented]`, `[Inferred]`, or `[Unknown]`.
+2. [`openapi-v2.yaml`](./openapi-v2.yaml) — Clean-room OpenAPI `3.1.0` public API specification aligned with `sparktraffic-api-php` (`v2.0.6`), hosted solely on a proposed Mudu server (`https://api.mudu.example/v2`), documenting upstream schema discrepancies (`speed` units, `YesNo`/`auto_renew` coercion, stats maps), enforcing canonical `supply_mode` (`synthetic`, `authorized_test`, `ad_network`) mapped 1:1 to `projects.supply_mode`, and partitioning account-wide stats by mode.
+3. [`internal-api-contracts.md`](./internal-api-contracts.md) — Passive inventory of unauthenticated SPA client call sites (non-actionable static reference with privileged/admin vendor routes excluded) paired with proposed clean-room Mudu `/v1/*` REST and WebSocket contracts.
+4. [`ARCHITECTURE_BLUEPRINT.md`](./ARCHITECTURE_BLUEPRINT.md) — Clean-room TypeScript monorepo architecture (`Next.js`, `Fastify`, `PostgreSQL`, `Valkey`, `BullMQ`, `Playwright`, `k6`, `Zod`), 3-mode `supply_mode` isolation (`synthetic`, `authorized_test`, `ad_network`), append-only double-entry financial ledger, decoupled at-least-once/`indeterminate_crash` external execution vs idempotent financial settlement, multi-layer SSRF/tenant worker security, and Backlink Monitoring scope.
+5. [`BLACKBOX_EXPERIMENT_PROTOCOL.md`](./BLACKBOX_EXPERIMENT_PROTOCOL.md) — Protocol-only (unexecuted in Phase 1) owned-domain measurement methodology (`EXP-00`..`EXP-05`) using local origin aggregates, telemetry minimization, explicit retention/stop rules, and multi-signal corroboration requirements before committing Phase 2 traffic-supply investments.
+6. [`PHASE2_BACKLOG.md`](./PHASE2_BACKLOG.md) — Prioritized Phase 2–7 engineering epics and falsifiable verification gates, explicitly gated on Phase 1 approval and reviewed/approved black-box measurements.

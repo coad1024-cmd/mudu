@@ -1,0 +1,794 @@
+openapi: "3.1.0"
+info:
+  title: Mudu Traffic & Campaign Public API (SparkTraffic v2 Compatible)
+  version: "2.1.0-cleanroom"
+  license:
+    name: Proprietary (Mudu Clean-Room Specification)
+    url: https://mudu.example/legal/clean-room-spec
+  description: |
+    Clean-room OpenAPI 3.1.0 specification compatible with the SparkTraffic API v2 (`v2.0.6`,
+    `sparktraffic-api-php` SDK commit `3d64d50c9dceb6a3d9d74dd7aa46093121241fb9`), augmented with
+    discrepancy notes observed in the first-party SPA bundle and clean-room extensions for Mudu's
+    strictly isolated 3-mode `supply_mode` architecture (`synthetic`, `authorized_test`, `ad_network`).
+
+    Provenance & wire-to-DB mapping (local quarantined artifacts in `re-spec/evidence/raw/` and `re-spec/sources/`):
+    - Core paths, operations, parameters, and base schemas: [Documented] from
+      `re-spec/evidence/raw/sparktraffic-upload-api.json` & `re-spec/sources/sparktraffic-api-php`.
+    - Error status semantics (`400`, `401`, `429`): [Documented] from `SparkTrafficClient.php::request()`.
+    - Field semantics fixes (`speed` units, `urls-1`..`urls-11`, `YesNo`/`auto_renew` coercion): [Observed]
+      from `Project-swXKyZh6.js` and PHP SDK models.
+    - Canonical mode wire field & DB mapping: Mudu uses ONE canonical wire field `supply_mode`
+      (`synthetic` | `authorized_test` | `ad_network`) mapped 1:1 to PostgreSQL `projects.supply_mode`
+      (`supply_mode_t`, immutable after project creation) and mode-segregated telemetry tables
+      (`telemetry_synthetic_events`, `telemetry_test_runs`/`telemetry_test_samples`,
+      `ad_impressions`/`ad_clicks`/`ad_verified_visits`). No alias fields (`x-mudu-supply-mode`,
+      `traffic_supply_mode`, `is_synthetic`) exist in Mudu contracts.
+    - Upstream reference endpoint (`[Documented]` only, intentionally omitted from `servers` so mixed or
+      proposed Mudu contract requests can never be routed to the upstream vendor): SparkTraffic API v2.
+servers:
+  - url: https://api.mudu.example/v2
+    description: Proposed Mudu Public API v2 (Clean-Room Specification Server Only)
+
+security:
+  - ApiKeyHeader: []
+
+tags:
+  - name: General
+    description: Account balance and domain eligibility checks
+  - name: Website Traffic
+    description: Website Traffic project CRUD and statistics retrieval
+
+paths:
+  /balance:
+    get:
+      tags:
+        - General
+      summary: Retrieve credit balances across all product buckets [Documented]
+      operationId: balance
+      responses:
+        "200":
+          description: Current account credit balances [Documented]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Balance"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /is-demo-allowed:
+    get:
+      tags:
+        - General
+      summary: Check whether a demo/trial run is permitted for the given URL [Documented]
+      description: |
+        Returns `{ "status": ... }` indicating domain eligibility.
+        [Documented] `SparkTrafficClient::isDemoAllowed()` accepts boolean `true` or string `'true'` / `'yes'`.
+        Mudu enforces SSRF and domain authorization checks before allowing live `authorized_test` browser tests.
+      operationId: is-demo-allowed
+      parameters:
+        - name: url
+          in: query
+          required: true
+          description: Target website URL to evaluate
+          schema:
+            type: string
+            format: uri
+      responses:
+        "200":
+          description: Eligibility check result [Documented]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YesNo"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /get-all-website-traffic-projects:
+    post:
+      tags:
+        - Website Traffic
+      summary: List unique project IDs matching optional attribute filters [Documented]
+      description: |
+        Returns an array of unique string identifiers for non-deleted projects owned by the account.
+        Optionally filter by canonical `supply_mode` query parameter (`400 BadRequest` on unsupported value).
+      operationId: get-all-website-traffic-projects
+      parameters:
+        - name: supply_mode
+          in: query
+          required: false
+          description: Optional canonical mode filter (`synthetic`, `authorized_test`, or `ad_network`)
+          schema:
+            $ref: "#/components/schemas/SupplyMode"
+      requestBody:
+        required: false
+        description: Optional filter criteria matching WebsiteTrafficProject fields [Documented]
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebsiteTrafficProjectFilters"
+      responses:
+        "200":
+          description: Array of non-deleted project unique IDs [Documented]
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /get-website-traffic-project:
+    post:
+      tags:
+        - Website Traffic
+      summary: Fetch configuration for a single website traffic project [Documented]
+      operationId: get-website-traffic-project
+      parameters:
+        - name: unique_id
+          in: query
+          required: true
+          description: Unique identifier of the website traffic project
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Website traffic project configuration [Documented]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebsiteTrafficProject"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /add-website-traffic-project:
+    post:
+      tags:
+        - Website Traffic
+      summary: Create a new website traffic project [Documented]
+      description: |
+        Creates a new project and returns `{ "new-id": "..." }`.
+        In Mudu clean-room operation, campaigns declare canonical `supply_mode` (`synthetic` by default,
+        persisted 1:1 to `projects.supply_mode` and immutable after creation; `authorized_test` requires
+        verified domain ownership; `ad_network` requires an approved Mode C order; unsupported values return
+        `400 BadRequest`).
+      operationId: add-website-traffic-project
+      requestBody:
+        required: true
+        description: New website traffic project payload [Documented]
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebsiteTrafficProject"
+      responses:
+        "200":
+          description: Newly created project identifier [Documented]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewObject"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /modify-website-traffic-project:
+    post:
+      tags:
+        - Website Traffic
+      summary: Update an existing website traffic project [Documented]
+      description: |
+        Partial update of project fields. `unique_id` is required in the request body [Documented].
+        `projects.supply_mode` is immutable after project creation; attempting to alter `supply_mode`
+        returns `400 BadRequest`.
+      operationId: modify-website-traffic-project
+      requestBody:
+        required: true
+        description: Updated project attributes; `unique_id` is mandatory [Documented]
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebsiteTrafficProjectModify"
+      responses:
+        "200":
+          description: 'Update acknowledgment (`{ "status": "ok" }`) [Documented]'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /get-website-traffic-project-stats:
+    post:
+      tags:
+        - Website Traffic
+      summary: Retrieve daily historical statistics for a project or account [Documented]
+      description: |
+        [Documented Discrepancy]: Upstream `re-spec/evidence/raw/sparktraffic-upload-api.json` erroneously
+        lists `$ref: Status` with copy-pasted text ("old and the new expiration timestamps").
+        `SparkTrafficClient.php` treats the response as an arbitrary associative JSON object (`array<string, mixed>`).
+        Exact server payload shape outside `{ hits, visits, ... }` is classified [Unknown] without
+        authenticated observation.
+
+        Mode isolation semantics (`[Proposed]` Mudu invariant — zero silent mode mixing):
+        - If `unique_id` or query `supply_mode` selects one class, returns `SingleModeProjectStatsResponse`
+          with a **required** top-level `supply_mode` discriminator. Passing both `unique_id` and a
+          conflicting `supply_mode`, or an unsupported `supply_mode` value, returns `400 BadRequest`.
+        - If both `unique_id` and `supply_mode` are omitted (account-wide aggregate), returns
+          `PartitionedProjectStatsResponse` (`partition_mode: "by_supply_mode"`, `by_supply_mode: { synthetic,
+          authorized_test, ad_network }`) and **forbids** unpartitioned top-level `series`, `hits`, or `visits`.
+      operationId: get-website-traffic-project-stats
+      parameters:
+        - name: unique_id
+          in: query
+          required: false
+          description: Optional project ID; omit for account-wide aggregate stats [Documented]
+          schema:
+            type: string
+        - name: supply_mode
+          in: query
+          required: false
+          description: Optional canonical mode discriminator; required to match `projects.supply_mode` if `unique_id` is also set
+          schema:
+            $ref: "#/components/schemas/SupplyMode"
+        - name: from
+          in: query
+          required: true
+          description: Inclusive start date (`YYYY-MM-DD`) [Documented]
+          schema:
+            type: string
+            format: date
+            examples:
+              - "2026-01-01"
+        - name: to
+          in: query
+          required: true
+          description: Inclusive end date (`YYYY-MM-DD`) [Documented]
+          schema:
+            type: string
+            format: date
+            examples:
+              - "2026-01-31"
+      responses:
+        "200":
+          description: Single-mode stats or mode-partitioned account-wide stats [Documented map compat + Mudu partitioned telemetry]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectStatsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /get-website-traffic-project-realtime-stats:
+    post:
+      tags:
+        - Website Traffic
+      summary: Retrieve real-time statistics for a project or account [Documented]
+      description: |
+        [Documented Discrepancy]: Upstream `re-spec/evidence/raw/sparktraffic-upload-api.json` also
+        mistakenly references `Status` on this endpoint, while `SparkTrafficClient.php` returns
+        `array<string, mixed>`.
+
+        Mode isolation semantics (`[Proposed]` Mudu invariant — zero silent mode mixing):
+        - When scoped by `unique_id` or `supply_mode`, returns `SingleModeRealtimeStatsResponse` with
+          **required** `supply_mode` (conflicts or unsupported enum values return `400 BadRequest`).
+        - When both `unique_id` and `supply_mode` are omitted (account-wide real-time aggregate), returns
+          `PartitionedRealtimeStatsResponse` (`partition_mode: "by_supply_mode"`, `by_supply_mode: { synthetic,
+          authorized_test, ad_network }`) and **forbids** unpartitioned top-level `hits` or `visits`.
+      operationId: get-website-traffic-project-realtime-stats
+      parameters:
+        - name: unique_id
+          in: query
+          required: false
+          description: Optional project ID; omit for account-wide aggregate real-time stats [Documented]
+          schema:
+            type: string
+        - name: supply_mode
+          in: query
+          required: false
+          description: Optional canonical mode discriminator; must match `projects.supply_mode` when `unique_id` is supplied
+          schema:
+            $ref: "#/components/schemas/SupplyMode"
+      responses:
+        "200":
+          description: Single-mode real-time stats or mode-partitioned account-wide real-time stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RealtimeStatsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: API_KEY
+      description: Account API key sent via the `API_KEY` HTTP header [Documented]
+
+  responses:
+    BadRequestError:
+      description: Validation or business-rule rejection (`HTTP 400`) [Documented]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BadRequest"
+    UnauthorizedError:
+      description: Missing or invalid `API_KEY` (`HTTP 401`) [Documented via SparkTrafficClient.php]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BadRequest"
+    RateLimitError:
+      description: API rate limit exceeded (`HTTP 429`) [Documented via SparkTrafficClient.php]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BadRequest"
+
+  schemas:
+    SupplyMode:
+      type: string
+      enum:
+        - synthetic
+        - authorized_test
+        - ad_network
+      description: |
+        Canonical traffic/telemetry mode wire field and DB column (`projects.supply_mode`):
+        - `synthetic`: Mode A labelled simulation (`telemetry_synthetic_events`)
+        - `authorized_test`: Mode B verified-domain Playwright + k6 tests (`telemetry_test_runs`, `telemetry_test_samples`)
+        - `ad_network`: Mode C publisher inventory & real visitor ads (`ad_impressions`, `ad_clicks`, `ad_verified_visits`)
+        Unsupported enum values are rejected with `400 BadRequest` (`add` defaults omitted field to `synthetic`).
+
+    BadRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          description: Name of the failed API method [Documented]
+        error:
+          type: string
+          description: Human-readable error message [Documented]
+
+    NewObject:
+      type: object
+      required:
+        - new-id
+      properties:
+        new-id:
+          type: string
+          description: Unique identifier of the newly created project [Documented]
+
+    Status:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+
+    YesNo:
+      type: object
+      required:
+        - status
+      description: |
+        Upstream OpenAPI uses `type: string, enum: [true, false]` (schema defect);
+        `SparkTrafficClient::isDemoAllowed()` accepts `true`, `'true'`, or `'yes'`.
+      properties:
+        status:
+          oneOf:
+            - type: boolean
+            - type: string
+              enum:
+                - "true"
+                - "false"
+                - "yes"
+                - "no"
+
+    Balance:
+      type: object
+      required:
+        - economy
+        - professional
+        - expert
+        - seo_clicks
+        - backlinks
+      properties:
+        economy:
+          type: integer
+          format: int32
+          description: Economy tier Website Traffic credits [Documented]
+        professional:
+          type: integer
+          format: int32
+          description: Professional tier Website Traffic credits [Documented]
+        expert:
+          type: integer
+          format: int32
+          description: Expert tier Website Traffic credits [Documented]
+        seo_clicks:
+          type: integer
+          format: int32
+          description: SEO Traffic credits [Documented]
+        backlinks:
+          type: integer
+          format: int32
+          description: Backlinks credits [Documented]
+
+    ProjectFilterItem:
+      type: object
+      required:
+        - field
+        - operator
+        - value
+      properties:
+        field:
+          type: string
+          description: Field name on `WebsiteTrafficProject` [Documented]
+        operator:
+          type: string
+          enum:
+            - equal
+            - contain
+        value:
+          type: string
+
+    WebsiteTrafficProjectFilters:
+      type: object
+      properties:
+        filters:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectFilterItem"
+
+    WebsiteTrafficProjectBase:
+      type: object
+      properties:
+        unique_id:
+          type: string
+          description: Unique project identifier [Documented]
+        created_at:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Unix timestamp of creation [Documented]
+        title:
+          type: string
+          description: Display title of the project [Documented]
+        speed:
+          type: integer
+          minimum: 0
+          description: |
+            Daily traffic pace setting.
+            [Observed Discrepancy]: `sparktraffic-upload-api.json` describes this as `0 to 100 percentage`,
+            whereas `Project-swXKyZh6.js` uses `0..100` ONLY on lifetime projects and otherwise sends daily
+            page views (`max(200, visits * (inner_urls_count + 2))`) up to `1,000,000 * countUrls`.
+            `sparktraffic-api-php` exposes `speed` as nullable `?int`.
+        urls-1:
+          type: string
+          description: Newline-delimited entry URLs (step 1 in visit sequence) [Documented]
+        urls-2:
+          type: string
+          description: Newline-delimited secondary / inner URLs (step 2) [Documented]
+        urls-3:
+          type: string
+          description: Newline-delimited exit / tertiary URLs (step 3; upstream docs note up to urls-11) [Documented]
+        traffic_type:
+          type: string
+          enum:
+            - direct
+            - organic
+            - referral
+            - social
+          description: Primary traffic acquisition channel [Documented]
+        keywords:
+          type: string
+          description: Newline-delimited keywords when `traffic_type` is `organic` [Documented]
+        referrers:
+          type: string
+          description: Newline-delimited referrer URLs when `traffic_type` is `referral` [Documented]
+        social_links:
+          type: string
+          description: Newline-delimited social profile URLs when `traffic_type` is `social` [Documented]
+        languages:
+          type: string
+          description: Newline-delimited Accept-Language codes [Documented]
+        bounce_rate:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) of single-page visits [Documented]
+        return_rate:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) of repeat-session visitors [Documented]
+        click_outbound_events:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) generating outbound click events (Expert) [Documented]
+        form_submit_events:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) generating form submit events (Expert) [Documented]
+        scroll_events:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) generating scroll events (Expert) [Documented]
+        time_on_page:
+          type: string
+          enum:
+            - 5sec
+            - 30sec
+            - 1min
+            - 2min
+            - 3min
+            - 4min
+            - 5min
+          default: 30sec
+          description: Per-page dwell duration preset [Documented]
+        desktop_rate:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Percentage (`0..100`) desktop vs `(100 - desktop_rate)` mobile [Documented]
+        auto_renew:
+          oneOf:
+            - type: boolean
+            - type: string
+              enum:
+                - "true"
+                - "false"
+                - "yes"
+                - "no"
+          description: Automatic renewal toggle (`sparktraffic-api-php` serializes as `'true'`/`'false'`) [Documented]
+        geo_type:
+          type: string
+          enum:
+            - global
+            - countries
+            - cities
+          description: Geographic targeting scope [Documented]
+        geo:
+          type: string
+          description: Comma-separated country codes or city identifiers when `geo_type` is not `global` [Documented]
+        shortener:
+          type: string
+          description: Upstream shortener configuration field [Documented]
+        rss_feed:
+          type: string
+          description: RSS feed or XML sitemap URL for automated URL sync [Documented]
+        ga_id:
+          type: string
+          description: Google Analytics measurement ID (e.g. `G-...`) [Documented]
+        supply_mode:
+          $ref: "#/components/schemas/SupplyMode"
+
+    WebsiteTrafficProject:
+      allOf:
+        - $ref: "#/components/schemas/WebsiteTrafficProjectBase"
+
+    WebsiteTrafficProjectModify:
+      allOf:
+        - $ref: "#/components/schemas/WebsiteTrafficProjectBase"
+        - type: object
+          required:
+            - unique_id
+
+    ProjectStatsSeriesPoint:
+      type: object
+      required:
+        - date
+        - hits
+        - visits
+      properties:
+        date:
+          type: string
+          format: date
+        hits:
+          type: integer
+          minimum: 0
+        visits:
+          type: integer
+          minimum: 0
+
+    ProjectStatsBucket:
+      type: object
+      required:
+        - series
+      properties:
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectStatsSeriesPoint"
+
+    SingleModeProjectStatsResponse:
+      type: object
+      description: Single-mode daily statistics (`unique_id` or `supply_mode` query selects one mode)
+      additionalProperties: true
+      required:
+        - supply_mode
+        - series
+      not:
+        anyOf:
+          - required:
+              - partition_mode
+          - required:
+              - by_supply_mode
+      properties:
+        supply_mode:
+          $ref: "#/components/schemas/SupplyMode"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectStatsSeriesPoint"
+
+    PartitionedProjectStatsResponse:
+      type: object
+      description: |
+        Mode-partitioned account-wide statistics returned when both `unique_id` and `supply_mode` are
+        omitted, guaranteeing modes are never summed into top-level `series`, `hits`, or `visits`.
+      additionalProperties: true
+      required:
+        - partition_mode
+        - by_supply_mode
+      not:
+        anyOf:
+          - required:
+              - supply_mode
+          - required:
+              - series
+          - required:
+              - hits
+          - required:
+              - visits
+      properties:
+        partition_mode:
+          type: string
+          enum:
+            - by_supply_mode
+        by_supply_mode:
+          type: object
+          required:
+            - synthetic
+            - authorized_test
+            - ad_network
+          additionalProperties: false
+          properties:
+            synthetic:
+              $ref: "#/components/schemas/ProjectStatsBucket"
+            authorized_test:
+              $ref: "#/components/schemas/ProjectStatsBucket"
+            ad_network:
+              $ref: "#/components/schemas/ProjectStatsBucket"
+
+    ProjectStatsResponse:
+      description: Daily statistics map (compatible with `SparkTrafficClient::getProjectStats()` without cross-mode mixing)
+      oneOf:
+        - $ref: "#/components/schemas/SingleModeProjectStatsResponse"
+        - $ref: "#/components/schemas/PartitionedProjectStatsResponse"
+
+    RealtimeStatsBucket:
+      type: object
+      required:
+        - window_minutes
+        - hits
+        - visits
+      properties:
+        window_minutes:
+          type: integer
+          examples:
+            - 30
+        hits:
+          type: integer
+          minimum: 0
+        visits:
+          type: integer
+          minimum: 0
+
+    SingleModeRealtimeStatsResponse:
+      type: object
+      description: Single-mode real-time statistics (`unique_id` or `supply_mode` query selects one mode)
+      additionalProperties: true
+      required:
+        - supply_mode
+        - window_minutes
+        - hits
+        - visits
+      not:
+        anyOf:
+          - required:
+              - partition_mode
+          - required:
+              - by_supply_mode
+      properties:
+        supply_mode:
+          $ref: "#/components/schemas/SupplyMode"
+        window_minutes:
+          type: integer
+          examples:
+            - 30
+        hits:
+          type: integer
+          minimum: 0
+        visits:
+          type: integer
+          minimum: 0
+
+    PartitionedRealtimeStatsResponse:
+      type: object
+      description: |
+        Mode-partitioned account-wide real-time statistics returned when both `unique_id` and
+        `supply_mode` are omitted; forbids top-level mixed `hits` or `visits`.
+      additionalProperties: true
+      required:
+        - partition_mode
+        - by_supply_mode
+      not:
+        anyOf:
+          - required:
+              - supply_mode
+          - required:
+              - hits
+          - required:
+              - visits
+      properties:
+        partition_mode:
+          type: string
+          enum:
+            - by_supply_mode
+        by_supply_mode:
+          type: object
+          required:
+            - synthetic
+            - authorized_test
+            - ad_network
+          additionalProperties: false
+          properties:
+            synthetic:
+              $ref: "#/components/schemas/RealtimeStatsBucket"
+            authorized_test:
+              $ref: "#/components/schemas/RealtimeStatsBucket"
+            ad_network:
+              $ref: "#/components/schemas/RealtimeStatsBucket"
+
+    RealtimeStatsResponse:
+      description: Real-time statistics map (compatible with `SparkTrafficClient::getProjectRealtimeStats()` without cross-mode mixing)
+      oneOf:
+        - $ref: "#/components/schemas/SingleModeRealtimeStatsResponse"
+        - $ref: "#/components/schemas/PartitionedRealtimeStatsResponse"

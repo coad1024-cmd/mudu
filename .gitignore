@@ -1,0 +1,8 @@
+# Keep raw captures, copied vendor specs/pages, mirrored bundles, and full analysis dumps out of git
+re-spec/sources/
+re-spec/evidence/
+node_modules/
+.env
+.env.*
+dist/
+.next/
