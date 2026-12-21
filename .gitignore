@@ -4,5 +4,9 @@ re-spec/evidence/
 node_modules/
 .env
 .env.*
+!.env.example
 dist/
 .next/
+.turbo/
+*.tsbuildinfo
+apps/web/next-env.d.ts

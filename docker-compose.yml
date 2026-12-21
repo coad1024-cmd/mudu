@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mudu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mudu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mudu_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mudu}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - mudu_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mudu} -d ${POSTGRES_DB:-mudu}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: mudu-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - mudu_valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mudu_pg_data:
+  mudu_valkey_data:
