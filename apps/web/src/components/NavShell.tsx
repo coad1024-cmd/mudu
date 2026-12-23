@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, CreditCard, Globe, KeyRound, LayoutDashboard, Radio, Search } from "lucide-react";
+import { Activity, CreditCard, Globe, KeyRound, LayoutDashboard, Radio, Search, ShieldCheck } from "lucide-react";
 
 const LINKS = [
   { href: "/", label: "Overview & Telemetry", icon: LayoutDashboard },
   { href: "/campaigns", label: "Campaigns & Tests", icon: Activity },
+  { href: "/eval", label: "GA4 Eval Lab", icon: ShieldCheck },
   { href: "/billing", label: "Billing & Ledger", icon: CreditCard },
   { href: "/publishers", label: "Publisher Network", icon: Globe },
   { href: "/seo", label: "SEO & Backlinks", icon: Search },

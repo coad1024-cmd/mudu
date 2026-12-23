@@ -19,6 +19,7 @@ import {
   queryRealtimeStatsContract,
   queryStatsContract,
   recordSyntheticTelemetry,
+  scanVerifiedProjectCounters,
   setProjectKillSwitch,
   setProjectStatus,
   verifyDomainOwnership,
@@ -164,6 +165,19 @@ export function registerProjectRoutes(
     });
     await deps.redis.publish(`mudu:ws:user:${request.currentUser!.id}`, JSON.stringify(wsFrame));
     return { supply_mode: "synthetic", event_id: eventId, hits, visits };
+  });
+
+  app.post("/v1/projects/:id/scan-counters", { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    try {
+      const counters = await scanVerifiedProjectCounters(deps.pool, {
+        userId: request.currentUser!.id,
+        projectId: id,
+      });
+      return { counters };
+    } catch (err) {
+      return reply.status(400).send({ error: err instanceof Error ? err.message : "Counter scan failed" });
+    }
   });
 
   app.get("/v1/projects/:id/stats", { preHandler: requireAuth }, async (request, reply) => {

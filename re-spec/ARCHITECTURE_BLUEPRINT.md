@@ -153,10 +153,13 @@ erDiagram
 - **Campaigns**:
   - `verified_domains`: `(id, user_id, domain_ascii, verification_method ['dns_txt'|'well_known'], token, status, verified_at, expires_at)`.
   - `projects`: `(id, unique_key UNIQUE, user_id, group_id, product_kind ['website_traffic'|'testing'|'seo_gsc'|'local_seo'|'backlink_monitoring'|'keyword_research'], supply_mode supply_mode_t NOT NULL, tier ['economy'|'pro'|'expert'], status, kill_switch BOOLEAN, schedule JSONB, targeting JSONB, behavior JSONB, urls JSONB)`.
-- **Approved SEO & Backlink Monitoring Modules**:
+- **Authorized SEO & Backlink Monitoring Modules**:
   - `gsc_connections` (KMS/AES-256-GCM encrypted OAuth refresh tokens), `gsc_keyword_snapshots`, `keyword_research_orders`, `local_seo_projects`.
   - **Backlink Monitoring (`backlink_monitors`, `backlink_check_snapshots`)**: Monitors health (`HTTP status`, `rel`, anchor text, target URL presence) of user-submitted/verified backlinks only.
-  - **Explicitly Excluded / Unapproved Scope**: Artificial SERP search-click bots, **backlink outreach / paid placement marketplace** (`backlink_publishers` / `backlink_orders` seen in upstream SPA), and native Android client are **out of scope**.
+  - **Explicitly Excluded / Unapproved Scope**: Artificial SERP search-click bots, **backlink outreach / paid placement marketplace** (`backlink_publishers` / `backlink_orders` seen in upstream SPA), stealth anti-detect evasion, third-party analytics spoofing, and native Android client are **out of scope**.
+- **Authorized Defensive Evaluation & GA4 False-Negative Harness (`Mode B` Extension)**:
+  - `eval_harness_runs`, `eval_origin_events` (HMAC-IP only via volatile `run_salt`; zero raw IPs), `eval_browser_telemetry`, and `eval_analytics_ingestion` measure where standard GA4 counters fail to classify honest headless Playwright runs vs raw HTTP requests across owned probe origins and isolated local collectors or `/debug/mp/collect` dry-runs.
+  - Strictly excludes stealth spoofing, bot-control bypass, or Mode C contamination (`CHECK (supply_mode IN ('synthetic', 'authorized_test'))`).
 
 ---
 

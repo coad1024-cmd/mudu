@@ -15,6 +15,8 @@ const BLOCKED_COMMERCIAL_DOMAINS = [
   "braintreegateway.com",
 ];
 
+const GA_TAG_HOSTS = new Set(["googletagmanager.com", "google-analytics.com", "analytics.google.com"]);
+
 export type HostLookupFn = (hostname: string) => Promise<Array<{ address: string; family: 4 | 6 }>>;
 
 export class SsrfBlockedError extends Error {
@@ -135,6 +137,7 @@ export async function resolveAndPinSafeTarget(
   opts: {
     allowedDomains?: string[];
     lookupHost?: HostLookupFn;
+    allowGaTagHosts?: boolean;
   } = {},
 ): Promise<SafePinResult> {
   let url: URL;
@@ -148,7 +151,8 @@ export async function resolveAndPinSafeTarget(
   }
 
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (isBlockedCommercialHost(host)) {
+  const isGaHost = [...GA_TAG_HOSTS].some((g) => host === g || host.endsWith(`.${g}`));
+  if (isBlockedCommercialHost(host) && !(opts.allowGaTagHosts && isGaHost)) {
     throw new SsrfBlockedError(`Blocked third-party ad/payment host: ${host}`);
   }
 

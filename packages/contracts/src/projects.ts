@@ -58,6 +58,13 @@ export const CreateProjectSchema = z.object({
   day_of_week_weights: z.array(z.number().int().min(0).max(300)).length(7).default([100, 125, 143, 110, 100, 56, 66]),
   hourly_weights: z.array(z.number().int().min(0).max(300)).length(24).optional(),
   rss_feed: z.string().url().optional(),
+  geo_cities: z.array(z.string()).default([]),
+  accept_language: z.string().max(120).optional(),
+  utm_source: z.string().max(120).optional(),
+  utm_medium: z.string().max(120).optional(),
+  utm_campaign: z.string().max(120).optional(),
+  utm_content: z.string().max(120).optional(),
+  utm_term: z.string().max(120).optional(),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
 
@@ -79,4 +86,19 @@ export function computeDailyPageViews(visits: number, innerUrlsCount: number, us
   }
   const deduction = Math.round(rawViews / (innerUrlsCount > 0 ? 4 : 3));
   return Math.max(200, rawViews - deduction);
+}
+
+/** Canonicalize external owned target URLs to lowercase HTTPS while preserving loopback test origins. */
+export function canonicalizeHttpsTarget(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  const withScheme = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const parsed = new URL(withScheme);
+  const isLoopback =
+    parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "[::1]";
+  if (!isLoopback) {
+    parsed.protocol = "https:";
+  }
+  parsed.hostname = parsed.hostname.toLowerCase();
+  return parsed.toString();
 }

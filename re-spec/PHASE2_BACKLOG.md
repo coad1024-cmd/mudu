@@ -62,6 +62,13 @@
   - **`SIGKILL` Mid-Flight Crash Test**: Inject `SIGKILL` into `worker-testing` while `state = 'executing_external'` -> verify slot transitions cleanly to `indeterminate_crash` on `EXECUTION_LEASE_TTL_SEC` expiry, respects `MAX_ATTEMPTS_PER_SLOT` retry cap without unbounded target flooding, commits ledger settlement **once** via `refund_unverified` (refunding unverified hold to `available`), and exposes `indeterminate_crash` in operational telemetry.
   - Mid-run campaign pause and target `503` circuit-breaker tests abort within `KILL_SWITCH_ABORT_SLO_MS` / after `TARGET_BREAKER_FAILURE_THRESHOLD` failures and refund exact remaining holds.
 
+### Epic P4-03: Defensive Analytics Evaluation Harness & GA4 False-Negative Reporting (`AC-01`–`AC-08`)
+- **Scope**: Owned-origin / local collector harness comparing three distinct denominators (`origin_requests`, `browser_sessions`, `analytics_ingested`) across raw HTTP vs honest stock Playwright runs (`navigator.webdriver` unaltered, zero evasion/spoofing), SSRF-safe Analytics Tag Counter Scanner (`GA4`, `Jetpack`, `HiStats`, `Comscore`, `Statcounter`), observable Mode A/B UI controls (device %, geo, UTM, behavior toggles, 30-day & realtime charts), volatile `run_salt` HMAC-IP minimization, stop controls, and one-click reversible fixture purge.
+- **Acceptance Criteria (`AC-01`..`AC-08`)**:
+  - Unverified or SSRF targets rejected before TCP connect; zero stealth evasion code.
+  - Evaluation reports output exact GA4 baseline false-negative rate vs multi-signal automated detection breakdown without mixing `Mode C`.
+  - Volatile `run_salt` and per-run event rows purge cleanly without leaving raw IPs or stable device fingerprints.
+
 ---
 
 ## Priority 3 — Mode C Publisher & Advertising Network (`supply_mode = "ad_network"`, Weeks 7–10 Estimate)

@@ -10,6 +10,7 @@ export * from "./ssrf-guard.js";
 export * from "./mode-a-simulator.js";
 export * from "./mode-b-runner.js";
 export * from "./crash-sweeper.js";
+export * from "./eval-harness-runner.js";
 
 export function startTestingWorkers() {
   const runtimeParams = loadRuntimeParams();

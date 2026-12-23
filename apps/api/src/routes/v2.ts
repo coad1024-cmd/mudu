@@ -111,6 +111,7 @@ export function registerV2Routes(app: FastifyInstance, deps: { pool: Pool; redis
           scroll_events: d.scroll_events ?? 0,
           geo_type: d.geo_type ?? "global",
           geo_targets: (d.geo ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+          geo_cities: [],
           day_of_week_weights: [100, 125, 143, 110, 100, 56, 66],
           rss_feed: d.rss_feed,
         });

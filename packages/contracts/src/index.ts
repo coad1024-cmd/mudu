@@ -6,3 +6,4 @@ export * from "./v2-compat.js";
 export * from "./execution.js";
 export * from "./publisher.js";
 export * from "./seo.js";
+export * from "./eval-harness.js";

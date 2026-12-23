@@ -71,6 +71,13 @@ export async function createProject(
     languages: input.languages,
     geo_type: input.geo_type,
     geo_targets: input.geo_targets,
+    geo_cities: input.geo_cities,
+    accept_language: input.accept_language ?? null,
+    utm_source: input.utm_source ?? null,
+    utm_medium: input.utm_medium ?? null,
+    utm_campaign: input.utm_campaign ?? null,
+    utm_content: input.utm_content ?? null,
+    utm_term: input.utm_term ?? null,
   };
   const behavior = {
     bounce_rate: input.bounce_rate,

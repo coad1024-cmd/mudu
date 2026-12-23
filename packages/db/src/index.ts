@@ -8,3 +8,4 @@ export * from "./billing.js";
 export * from "./publisher.js";
 export * from "./seo.js";
 export * from "./ssrf.js";
+export * from "./eval-harness.js";

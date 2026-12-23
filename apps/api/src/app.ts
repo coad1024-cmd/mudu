@@ -7,6 +7,7 @@ import type { Pool } from "pg";
 import { type RuntimeParams, createTestRuntimeParams } from "@mudu/contracts";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerBillingRoutes } from "./routes/billing.js";
+import { registerEvalRoutes } from "./routes/eval.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { registerPublisherRoutes } from "./routes/publisher.js";
 import { registerSeoRoutes } from "./routes/seo.js";
@@ -50,6 +51,7 @@ export async function buildApiApp(opts: ApiAppOptions) {
   registerV2Routes(app, { pool: opts.pool, redis: opts.redis });
   registerAuthRoutes(app, { pool: opts.pool, redis: opts.redis, runtimeParams });
   registerProjectRoutes(app, { pool: opts.pool, redis: opts.redis, runtimeParams });
+  registerEvalRoutes(app, { pool: opts.pool });
   registerBillingRoutes(app, {
     pool: opts.pool,
     stripeWebhookSecret: opts.stripeWebhookSecret ?? process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_local_dev_placeholder",
